@@ -25,7 +25,17 @@ var gtfobinsSet= map[string]bool {
   "ffmpeg": true,
 }
 
+// struct untuk menyimpan hasil temuan beserta tipe datanya
+type Finding struct {
+	Check string
+	Severity string
+	Path string
+	Detail string
+}
+
 func main() {
+	// deklarasi slice untuk menyimpan hasil temuan
+	var findings []Finding
 	err := filepath.WalkDir("/", func(path string, d fs.DirEntry, err error) error {
 		// cek error
 		if err != nil {
@@ -44,18 +54,35 @@ func main() {
 		// cek error
 		if err != nil {
 			fmt.Println("Error:", err)
-			return err
+			return nil
 		}
 		// bandingkan file.Mode() dengan os.ModeSetuid
 		if info.Mode() & os.ModeSetuid != 0 {
 			basePath := filepath.Base(path)
 			if gtfobinsSet[basePath] {
-				fmt.Println("Found on gtfobins:", path)
+				findings = append(findings, Finding{
+					Check: "suid",
+					Severity: "High",
+					Path: path,
+					Detail: fmt.Sprintf("File %s memiliki bit SUID dan ditemukan pada gtfobins", path),
+				})
 			} else {
-				fmt.Println("Not found on gtfobins:", path)
+				findings = append(findings, Finding{
+					Check: "suid",
+					Severity: "Low",
+					Path: path,
+					Detail: fmt.Sprintf("File %s memiliki bit SUID", path),
+				})
 			}
 		}
 		return nil
 	})
-fmt.Println("Error:",err)
+	if err != nil {
+		fmt.Println("Error:", err)
+	} else {
+		fmt.Println("Scan selesai.")
+	}
+	for _, finding := range findings {
+		fmt.Printf("Check: %s, Severity: %s, Path: %s, Detail: %s\n", finding.Check, finding.Severity, finding.Path, finding.Detail)
+	}
 }
