@@ -34,6 +34,11 @@ type Check interface {
 // struct untuk check SUID
 type SuidCheck struct {}
 
+// struct untuk check cron
+type CronCheck struct {
+	Paths []string
+}
+
 // struct untuk menyimpan hasil temuan beserta tipe datanya
 type Finding struct {
 	Check string
@@ -92,9 +97,81 @@ func (s SuidCheck) Run() ([]Finding, error) {
 	return findings, err
 }
 
+func (c CronCheck) Name() string {
+	return "Cron Check"
+}
+
+func (c CronCheck) Run() ([]Finding, error) {
+	// deklarasi slice untuk menyimpan semua temuan
+	var findings []Finding
+
+	// loop untuk mengecek setiap path yang diberikan
+	for _, path := range c.Paths {
+		// cek apakah path ada dan bisa diakses
+		info, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		// cek apakah path adalah directory
+		if info.IsDir() {
+			// cek apakah directory writable oleh other
+			if info.Mode().Perm() & 0002 != 0 {
+				findings = append(findings, Finding{
+					Check: "Cron",
+					Severity: "High",
+					Path: path,
+					Detail: fmt.Sprintf("Directory %s writable oleh other", path),
+				})
+			}
+			// jika directory writable oleh other, cek semua file di dalamnya
+			entries, err := os.ReadDir(path)
+			if err != nil {
+				continue
+			}
+			for _, entry := range entries {
+				fullPath := filepath.Join(path, entry.Name())
+				fileInfo, err := os.Stat(fullPath)
+				if err != nil {
+					continue
+				}
+				if fileInfo.Mode().Perm() & 0002 != 0 {
+					findings = append(findings, Finding{
+						Check: "Cron",
+						Severity: "High",
+						Path: fullPath,
+						Detail: fmt.Sprintf("File %s writable oleh other", fullPath),
+					})
+				}
+			}
+		} else {
+			if info.Mode().Perm() & 0002 != 0 {
+				findings = append(findings, Finding{
+					Check: "Cron",
+					Severity: "High",
+					Path: path,
+					Detail: fmt.Sprintf("File %s writable oleh other", path),
+				})
+			}
+		}
+	}
+	return findings, nil
+}
+
 func main() {
 	// deklarasi slice untuk menyimpan semua check yang akan dijalankan
-	checks := []Check{SuidCheck{}}
+	checks := []Check{
+		SuidCheck{},
+		CronCheck{
+			Paths: []string{
+				"/etc/crontab",
+				"/etc/cron.d",
+				"/etc/cron.daily",
+				"/etc/cron.hourly",
+				"/etc/cron.weekly",
+				"/etc/cron.monthly",
+			},
+		},
+	}
 
 	//deklarasi slice untuk menyimpan semua temuan
 	var allFindings []Finding
